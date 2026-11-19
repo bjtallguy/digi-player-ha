@@ -10,6 +10,7 @@ from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import AmplifierStatus, DigiPlayerAuthError, DigiPlayerClient, DigiPlayerError
+from .backend import SerialBackend
 from .const import COMMAND_TIMEOUT_SECONDS, DOMAIN, SCAN_INTERVAL
 
 _LOGGER = logging.getLogger(__name__)
@@ -19,7 +20,10 @@ class DigiPlayerCoordinator(DataUpdateCoordinator[AmplifierStatus]):
     """Keep one amplifier's state current without out-running the serial link."""
 
     def __init__(
-        self, hass: HomeAssistant, client: DigiPlayerClient, entry: ConfigEntry
+        self,
+        hass: HomeAssistant,
+        client: DigiPlayerClient | SerialBackend,
+        entry: ConfigEntry,
     ) -> None:
         super().__init__(
             hass,

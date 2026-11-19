@@ -1,9 +1,10 @@
 """Thin async client for `digi-playerd`'s control API.
 
-This integration is a *control surface*: it never opens the serial port and
-never imports `arcam.fmj`. Exactly one process owns the SR250's RS-232
-connection, and that process is `digi-playerd` (requirements V2-3, V2-4).
-Every amplifier fact here comes from the daemon over HTTP.
+For a daemon entry the integration is a *control surface*: this client never
+opens the serial port and never imports `arcam.fmj`. Exactly one process owns
+the SR250's RS-232 connection, and for these entries that process is
+`digi-playerd` (requirements V2-3, V2-4). Every amplifier fact comes from the
+daemon over HTTP. Serial entries use `backend.py` instead.
 """
 
 from __future__ import annotations

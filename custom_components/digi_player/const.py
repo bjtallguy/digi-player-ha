@@ -8,6 +8,7 @@ DOMAIN = "digi_player"
 
 CONF_TOKEN_KEY = "token"
 DEFAULT_PORT = 9760
+DEFAULT_NAME = "SR250"
 
 # MA-7: current enough to feel live, never faster than the serial transport
 # sustains. Every poll costs a real RS-232 state query on the daemon's shared
