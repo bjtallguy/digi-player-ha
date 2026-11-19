@@ -284,6 +284,19 @@ class VolumeRampEngine:
             return True
         return False
 
+    async def close(self) -> None:
+        """Stop any ramp in progress, for a host that outlives this engine.
+
+        Waiting callers are released as UNAVAILABLE. A ramp only ever moves
+        toward its target, so stopping it part-way leaves the amplifier at an
+        intermediate volume, never above the target.
+        """
+        worker, self._worker = self._worker, None
+        if worker is not None and not worker.done():
+            worker.cancel()
+            await asyncio.gather(worker, return_exceptions=True)
+        self._finish_all(OperationOutcome.UNAVAILABLE)
+
     def _finish(self, generation: int, outcome: OperationOutcome) -> None:
         future = self._waiters.pop(generation, None)
         if future is not None and not future.done(): future.set_result(outcome)

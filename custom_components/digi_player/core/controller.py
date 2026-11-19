@@ -309,6 +309,20 @@ class PreparationController:
             self._idle_task = asyncio.create_task(self._expire_idle(remaining))
             return True
 
+    async def close(self) -> None:
+        """Stop the idle timer for a host that outlives this controller.
+
+        A process exit already does this. An in-process host, such as the Home
+        Assistant integration, must call it on unload, so a pending idle
+        standby can never fire after the host has let go of the amplifier. The
+        amplifier is not touched, and a persisted deadline is kept, exactly as
+        a process exit would leave it.
+        """
+        task = self._idle_task
+        self._cancel_idle_timer(clear_persisted=False)
+        if task is not None:
+            await asyncio.gather(task, return_exceptions=True)
+
     def _arm_idle_timer(self, delay_seconds: float) -> None:
         if self._idle_deadline_store is not None:
             try:

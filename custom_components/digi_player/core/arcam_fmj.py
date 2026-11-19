@@ -164,8 +164,11 @@ class PersistentArcamFmjTransport:
         self._state: Any | None = None
         self._source_codes: Any | None = None
         self._command_codes: Any | None = None
+        self._shut_down = False
 
     async def start(self) -> None:
+        if self._shut_down:
+            raise ControlError("persistent arcam-fmj transport has been shut down")
         if self._client is not None:
             return
         client_serial, client_context, state_type, source_codes, command_codes = self._load_dependencies()
@@ -226,6 +229,17 @@ class PersistentArcamFmjTransport:
         self._state = state
         self._source_codes = source_codes
         self._command_codes = command_codes
+
+    async def shutdown(self) -> None:
+        """Close for good, for a host that outlives this transport.
+
+        ``close()`` is also the self-healing reset, so the next call reopens the
+        port. After ``shutdown()``, every call fails instead. Once its host has
+        unloaded, this transport must never become a second owner of the
+        serial line.
+        """
+        self._shut_down = True
+        await self.close()
 
     async def close(self) -> None:
         state, context = self._state, self._client_context
