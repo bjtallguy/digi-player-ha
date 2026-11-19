@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "id": "arcam-sr250-rs232",
+  "transport": {
+    "driver": "arcam_fmj",
+    "serial_device": "/dev/ttyUSB0",
+    "timeout_seconds": 5
+  },
+  "playback": {
+    "source": "STB",
+    "safe_start_volume": 25,
+    "maximum_volume": 65
+  },
+  "capabilities": {
+    "power": "discrete",
+    "volume": "absolute",
+    "source": "discrete",
+    "mute": "functional_volume_zero"
+  },
+  "feedback": {
+    "power": "polled",
+    "volume": "polled",
+    "source": "polled",
+    "mute": "polled"
+  },
+  "timing": {
+    "transition_interlock_seconds": 10,
+    "relay_ready_seconds": 8
+  },
+  "retry": {
+    "max_attempts": 3,
+    "initial_backoff_seconds": 0.25,
+    "maximum_backoff_seconds": 2
+  },
+  "ramp": {
+    "upward_seconds": 3,
+    "downward_seconds": 1.5,
+    "minimum_upward_delta": 5,
+    "minimum_upward_seconds": 2,
+    "maximum_step_delta": 2,
+    "minimum_command_interval_seconds": 0.05
+  },
+  "idle": {
+    "timeout_seconds": 900
+  }
+}

@@ -72,6 +72,24 @@ typo is rejected at this step rather than becoming a broken entity.
 - `physical_power`, `source` and `idle_standby_pending` are exposed as
   diagnostic attributes.
 
+## Vendored control core
+
+`custom_components/digi_player/core/` is a byte-for-byte copy of
+[digi-player](https://github.com/bjtallguy/digi-player)'s amplifier-control
+modules: the preparation controller, volume ramp, state observer, safe standby,
+SR250 profile and Arcam serial transport. It is the groundwork for running that
+logic inside Home Assistant on a serial port, such as a Home Assistant Connect
+AUX-2's RS-232 port. Nothing in the integration uses it yet.
+
+Never edit it here. Change digi-player, then re-vendor from a named commit:
+
+```bash
+scripts/vendor-core.sh ../digi-player <commit>
+```
+
+`tests/test_vendored_core.py` fails if the copy differs from the commit
+recorded in `core/__init__.py`.
+
 ## Licence
 
 Apache 2.0 — see [LICENSE](LICENSE).
