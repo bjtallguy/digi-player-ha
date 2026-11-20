@@ -67,6 +67,7 @@ class SerialBackend:
             minimum_upward_delta=profile.ramp.minimum_upward_delta,
             minimum_upward_seconds=profile.ramp.minimum_upward_seconds,
             maximum_step_delta=profile.ramp.maximum_step_delta,
+            maximum_downward_step_delta=profile.ramp.maximum_downward_step_delta,
             minimum_interval_seconds=profile.ramp.minimum_command_interval_seconds,
             serial_lock=observer.lock,
             sleep=sleep,

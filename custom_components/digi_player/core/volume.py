@@ -32,6 +32,7 @@ def plan_ramp(
     minimum_upward_delta: int = 0,
     minimum_upward_seconds: float = 0,
     maximum_step_delta: int = 100,
+    maximum_downward_step_delta: int | None = None,
     minimum_interval_seconds: float,
 ) -> RampPlan:
     """Return monotonic integer steps, clamped before scheduling any work."""
@@ -44,6 +45,7 @@ def plan_ramp(
         or minimum_upward_delta < 0
         or minimum_upward_seconds < 0
         or maximum_step_delta < 1
+        or (maximum_downward_step_delta is not None and maximum_downward_step_delta < 1)
     ):
         raise ValueError("ramp durations must be positive and interval non-negative")
     target = min(max(requested_target, 0), maximum)
@@ -67,7 +69,12 @@ def plan_ramp(
     # A physical step is also bounded.  When the transport's safe command
     # rate cannot fit those steps inside the nominal duration, smoothness wins:
     # the actual ramp extends rather than sending an audible large jump.
-    minimum_steps_for_smoothness = math.ceil(delta / maximum_step_delta)
+    # Going down is never a safety risk, so a profile may allow larger
+    # downward steps; by default both directions share one cap.
+    step_cap = maximum_step_delta
+    if direction < 0 and maximum_downward_step_delta is not None:
+        step_cap = maximum_downward_step_delta
+    minimum_steps_for_smoothness = math.ceil(delta / step_cap)
     step_count = min(delta, max(maximum_steps, minimum_steps_for_smoothness))
     steps = tuple(
         start + direction * round(delta * index / step_count)
@@ -90,6 +97,7 @@ class VolumeRampEngine:
         upward_seconds: float, downward_seconds: float, minimum_interval_seconds: float,
         minimum_upward_delta: int = 0, minimum_upward_seconds: float = 0,
         maximum_step_delta: int = 100,
+        maximum_downward_step_delta: int | None = None,
         sleep: Sleep = asyncio.sleep, lock: asyncio.Lock | None = None,
         serial_lock: asyncio.Lock | None = None,
         clock: Callable[[], float] = time.monotonic,
@@ -99,6 +107,7 @@ class VolumeRampEngine:
         self._minimum_upward_delta = minimum_upward_delta
         self._minimum_upward_seconds = minimum_upward_seconds
         self._maximum_step_delta = maximum_step_delta
+        self._maximum_downward_step_delta = maximum_downward_step_delta
         self._sleep = sleep; self._lock = lock or asyncio.Lock(); self._generation = 0
         self._clock = clock
         # This lock owns complete physical ramp transactions.  It is separate
@@ -150,6 +159,7 @@ class VolumeRampEngine:
                 minimum_upward_delta=self._minimum_upward_delta,
                 minimum_upward_seconds=self._minimum_upward_seconds,
                 maximum_step_delta=self._maximum_step_delta,
+                maximum_downward_step_delta=self._maximum_downward_step_delta,
                 minimum_interval_seconds=self._interval,
             )
             replan = False
@@ -213,6 +223,7 @@ class VolumeRampEngine:
                         minimum_upward_delta=self._minimum_upward_delta,
                         minimum_upward_seconds=self._minimum_upward_seconds,
                         maximum_step_delta=self._maximum_step_delta,
+                maximum_downward_step_delta=self._maximum_downward_step_delta,
                         minimum_interval_seconds=self._interval,
                     )
                     superseded = False

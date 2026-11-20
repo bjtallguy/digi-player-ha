@@ -75,6 +75,8 @@ class RampProfile:
     minimum_upward_seconds: float
     maximum_step_delta: int
     minimum_command_interval_seconds: float
+    # Going down is never a safety risk, so falls may take larger steps.
+    maximum_downward_step_delta: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -179,6 +181,7 @@ def profile_from_data(data: Mapping[str, Any]) -> AmplifierProfile:
             "minimum_upward_delta",
             "minimum_upward_seconds",
             "maximum_step_delta",
+            "maximum_downward_step_delta",
             "minimum_command_interval_seconds",
         },
         "ramp",
@@ -197,6 +200,9 @@ def profile_from_data(data: Mapping[str, Any]) -> AmplifierProfile:
     minimum_upward_delta = _positive_integer(ramp_data, "minimum_upward_delta", "ramp")
     minimum_upward_seconds = _positive_number(ramp_data, "minimum_upward_seconds", "ramp")
     maximum_step_delta = _positive_integer(ramp_data, "maximum_step_delta", "ramp")
+    maximum_downward_step_delta = _positive_integer(
+        ramp_data, "maximum_downward_step_delta", "ramp"
+    )
     minimum_command_interval_seconds = _nonnegative_number(
         ramp_data, "minimum_command_interval_seconds", "ramp"
     )
@@ -223,6 +229,7 @@ def profile_from_data(data: Mapping[str, Any]) -> AmplifierProfile:
             minimum_upward_seconds=minimum_upward_seconds,
             maximum_step_delta=maximum_step_delta,
             minimum_command_interval_seconds=minimum_command_interval_seconds,
+            maximum_downward_step_delta=maximum_downward_step_delta,
         ),
         idle_timeout_seconds=_positive_number(idle_data, "timeout_seconds", "idle"),
     )

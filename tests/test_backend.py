@@ -207,7 +207,8 @@ class SerialBackendTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.amp.power)
         self.assertEqual(self.amp.volume_writes[-1], 0)
         steps = [40, *self.amp.volume_writes]
-        self.assertLessEqual(max(a - b for a, b in zip(steps, steps[1:])), 2)
+        # Falls may use the profile's larger downward cap.
+        self.assertLessEqual(max(a - b for a, b in zip(steps, steps[1:])), 6)
         status = await self.backend.get_state(5)
         self.assertFalse(status.powered)
         self.assertFalse(status.idle_standby_pending)

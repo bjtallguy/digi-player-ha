@@ -38,7 +38,8 @@
     "minimum_upward_delta": 5,
     "minimum_upward_seconds": 2,
     "maximum_step_delta": 2,
-    "minimum_command_interval_seconds": 0.05
+    "maximum_downward_step_delta": 6,
+    "minimum_command_interval_seconds": 0.1
   },
   "idle": {
     "timeout_seconds": 900
