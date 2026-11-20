@@ -23,7 +23,12 @@ from typing import TypeVar
 from .api import AmplifierStatus, DigiPlayerError
 from .core.arcam_fmj import PersistentArcamFmjTransport
 from .core.controller import PreparationController
-from .core.model import ControlError, OperationOutcome, PlaybackReadiness
+from .core.model import (
+    AmplifierState,
+    ControlError,
+    OperationOutcome,
+    PlaybackReadiness,
+)
 from .core.observer import StateObserver
 from .core.profile import AmplifierProfile, default_sr250_profile_path, load_profile
 from .core.standby import SafeStandbyController
@@ -105,6 +110,17 @@ class SerialBackend:
             await self._transport.start()
         except Exception as error:
             raise DigiPlayerError(f"could not open the amplifier's serial port: {error}") from error
+
+    def add_state_listener(
+        self, listener: Callable[[AmplifierState], None]
+    ) -> Callable[[], None]:
+        """Hear the amplifier's own status reports as they arrive.
+
+        Every knob turn and every step of a ramp, without waiting for a poll
+        or for the serial lock a running ramp holds. Physical state only:
+        readiness is still decided by the controller. Returns a remover.
+        """
+        return self._transport.add_state_listener(listener)
 
     async def close(self) -> None:
         """Let go of the amplifier for good, leaving its state untouched.

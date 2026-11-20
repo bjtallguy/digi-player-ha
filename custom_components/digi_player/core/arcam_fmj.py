@@ -3,12 +3,18 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import re
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
 from .model import AmplifierState, ControlError
+
+_LOGGER = logging.getLogger(__name__)
+
+#: Called with a fresh four-field state whenever the amplifier reports a change.
+StateListener = Callable[[AmplifierState], None]
 
 _POWER = re.compile(r"'POWER': (True|False)")
 _SOURCE = re.compile(r"'SOURCE': <SourceCodes\.([A-Z0-9]+):")
@@ -165,6 +171,65 @@ class PersistentArcamFmjTransport:
         self._source_codes: Any | None = None
         self._command_codes: Any | None = None
         self._shut_down = False
+        self._state_listeners: list[StateListener] = []
+        self._packet_subscription: Any | None = None
+        self._notify_pending = False
+
+    def add_state_listener(self, listener: StateListener) -> Callable[[], None]:
+        """Hear about every power, source, volume or mute report, as it arrives.
+
+        The SR250 sends a status packet for each front-panel change and for
+        each command it carries out. Passing those on lets a front end follow
+        the knob and our own ramps live, rather than on its next poll (bench,
+        2026-11-20: Music Assistant's slider trailed the amplifier). Nothing
+        is sent to the amplifier and the serial lock is not taken.
+
+        Packets arriving together (a four-field query, say) produce one call.
+        Returns a function that removes the listener.
+        """
+        self._state_listeners.append(listener)
+
+        def remove() -> None:
+            if listener in self._state_listeners:
+                self._state_listeners.remove(listener)
+
+        return remove
+
+    def _on_packet(self, packet: Any) -> None:
+        commands = self._command_codes
+        if commands is None or getattr(packet, "zn", None) != self._zone:
+            return
+        if getattr(packet, "cc", None) not in (
+            commands.POWER,
+            commands.CURRENT_SOURCE,
+            commands.VOLUME,
+            commands.MUTE,
+        ):
+            return
+        if self._notify_pending or not self._state_listeners:
+            return
+        self._notify_pending = True
+        # Deferred, so the library's own State listener -- run from the same
+        # packet -- has recorded the value before it is read here.
+        asyncio.get_running_loop().call_soon(self._notify_state_listeners)
+
+    def _notify_state_listeners(self) -> None:
+        self._notify_pending = False
+        state = self._state
+        if state is None:
+            return
+        source = state.get_source()
+        observed = AmplifierState(
+            power=state.get_power(),
+            source=source.name if source is not None else None,
+            volume=state.get_volume(),
+            muted=state.get_mute(),
+        )
+        for listener in list(self._state_listeners):
+            try:
+                listener(observed)
+            except Exception:
+                _LOGGER.exception("amplifier state listener failed")
 
     async def start(self) -> None:
         if self._shut_down:
@@ -229,6 +294,13 @@ class PersistentArcamFmjTransport:
         self._state = state
         self._source_codes = source_codes
         self._command_codes = command_codes
+        # A client without `listen` (an older library, or a test double) only
+        # loses live reports; polling still works.
+        listen = getattr(client, "listen", None)
+        if listen is not None:
+            subscription = listen(self._on_packet)
+            subscription.__enter__()
+            self._packet_subscription = subscription
 
     async def shutdown(self) -> None:
         """Close for good, for a host that outlives this transport.
@@ -242,6 +314,9 @@ class PersistentArcamFmjTransport:
         await self.close()
 
     async def close(self) -> None:
+        subscription, self._packet_subscription = self._packet_subscription, None
+        if subscription is not None:
+            subscription.__exit__(None, None, None)
         state, context = self._state, self._client_context
         self._client = self._client_context = self._state = None
         self._source_codes = self._command_codes = None

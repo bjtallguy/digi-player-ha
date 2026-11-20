@@ -81,6 +81,16 @@ class FakeSerialTransport:
         self.started = False
         self.shut_down = False
         self.query_error: Exception | None = None
+        self.state_listeners: list = []
+
+    def add_state_listener(self, listener):
+        self.state_listeners.append(listener)
+        return lambda: self.state_listeners.remove(listener)
+
+    def report(self) -> None:
+        """The amplifier sends an unsolicited status packet."""
+        for listener in list(self.state_listeners):
+            listener(model.AmplifierState(self.power, self.source, self.volume, self.muted))
 
     async def start(self) -> None:
         if self.shut_down:
@@ -143,6 +153,18 @@ class SerialBackendTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             self.amp.port, "esphome-hass://esphome/entry?port_name=RS-232+Port+1"
         )
+
+    async def test_amplifier_reports_reach_backend_listeners(self) -> None:
+        heard: list = []
+        remove = self.backend.add_state_listener(heard.append)
+
+        self.amp.volume = 66
+        self.amp.report()
+        remove()
+        self.amp.report()
+
+        self.assertEqual(len(heard), 1)
+        self.assertEqual(heard[0].volume, 66)
 
     async def test_state_in_standby_is_not_ready(self) -> None:
         status = await self.backend.get_state(5)

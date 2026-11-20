@@ -27,9 +27,10 @@ PLATFORMS: list[Platform] = [Platform.MEDIA_PLAYER]
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up one amplifier from a config entry."""
     client: DigiPlayerClient | SerialBackend
+    serial: SerialBackend | None = None
     if CONF_DEVICE in entry.data:
         profile = await hass.async_add_executor_job(load_sr250_profile)
-        client = SerialBackend(entry.data[CONF_DEVICE], profile)
+        client = serial = SerialBackend(entry.data[CONF_DEVICE], profile)
         try:
             await client.start()
         except DigiPlayerError as error:
@@ -49,6 +50,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # Fail setup loudly if the daemon is unreachable now, rather than
     # presenting an entity that silently never works.
     await coordinator.async_config_entry_first_refresh()
+    if serial is not None:
+        # Live reports: the slider follows the knob and our ramps at once.
+        entry.async_on_unload(
+            serial.add_state_listener(coordinator.async_handle_amplifier_report)
+        )
 
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
