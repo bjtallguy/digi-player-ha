@@ -120,7 +120,7 @@ class VolumeRampEngine:
         # while a ramp is in progress.  The daemon passes the observer's shared
         # serial lock here; tests and standalone users receive a private lock.
         self._serial_lock = serial_lock or asyncio.Lock()
-        self._target: int | None = None; self._waiters: dict[int, asyncio.Future[OperationOutcome]] = {}
+        self._target: int | None = None; self._requested = 0; self._waiters: dict[int, asyncio.Future[OperationOutcome]] = {}
         self._worker: asyncio.Task[None] | None = None
         self._last_nonzero_target: int | None = None
         self._target_changed = asyncio.Event()
@@ -131,6 +131,7 @@ class VolumeRampEngine:
             self._last_nonzero_target = target
         async with self._lock:
             self._generation += 1; generation = self._generation; self._target = target
+            self._requested = requested
             self._target_changed.set()
             future: asyncio.Future[OperationOutcome] = asyncio.get_running_loop().create_future()
             self._waiters[generation] = future
@@ -206,6 +207,7 @@ class VolumeRampEngine:
                 while True:
                     async with self._lock:
                         generation, target = self._generation, self._target
+                        requested = self._requested
                         # A change recorded before this generation was captured
                         # is already represented by `generation`; only a later
                         # request should interrupt its inter-step wait.
@@ -219,6 +221,16 @@ class VolumeRampEngine:
                     if state.volume is None:
                         self._finish_all(OperationOutcome.UNSAFE_FAILURE)
                         return
+                    if target < state.volume < requested:
+                        # The knob has the amplifier above the ceiling and the
+                        # request is for even more (an MA volume-up): clamping
+                        # it would make "up" quieter. Leave the listener's
+                        # level alone.
+                        self._finish(generation, OperationOutcome.COMPLETED)
+                        async with self._lock:
+                            if generation == self._generation:
+                                return
+                        continue
                     if target == 0 and state.volume > 0 and self._last_nonzero_target is None:
                         # Nothing has been set through the engine yet (e.g.
                         # just after a restart), so remember the verified level

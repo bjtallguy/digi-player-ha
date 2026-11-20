@@ -144,11 +144,11 @@ class PreparationController:
                 raise
             if self._powered:
                 try:
-                    self._validate_ready(physical)
+                    self._validate_session(physical)
                 except ControlError:
-                    # A user volume change or other observed drift ends the
-                    # preparation-readiness session but remains diagnostic
-                    # data, not a failed status request.
+                    # Power or source drift ends the preparation-readiness
+                    # session but remains diagnostic data, not a failed
+                    # status request.
                     self._powered = False
             return PlaybackReadiness(
                 powered=self._powered,
@@ -414,6 +414,22 @@ class PreparationController:
             # A retried attempt starts part-way down; report the original level.
             self.last_prepare_reduced_from = initial.volume
         return reduced
+
+    def _validate_session(self, state: AmplifierState) -> None:
+        """Whether a prepared session is still valid while playing.
+
+        Like ``_validate_ready`` except for the ceiling: a level above it,
+        set by the listener's own hand on the front panel, does not end the
+        session (BJ, 2026-11-20 -- doing so made Music Assistant stop the
+        music on a single click of the knob). The ceiling still bounds every
+        requested volume and every fresh preparation.
+        """
+        if state.power is not True:
+            raise RetryableControlError("amplifier is not powered")
+        if state.source != self._policy.source:
+            raise RetryableControlError("amplifier source did not reach the requested value")
+        if state.volume is None:
+            raise UnsafeControlError("amplifier volume is unknown")
 
     def _validate_ready(self, state: AmplifierState) -> None:
         if state.power is not True:

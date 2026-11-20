@@ -184,6 +184,22 @@ class SerialBackendTests(unittest.IsolatedAsyncioTestCase):
         # A later status read never repeats an old reduction.
         self.assertIsNone((await self.backend.get_state(5)).volume_reduced_from)
 
+    async def test_knob_above_the_ceiling_during_playback_keeps_the_session(self) -> None:
+        # Bench 2026-11-20: one click 65 -> 66 made the entity report off and
+        # Music Assistant stopped the music.
+        await self.backend.prepare(90)
+        self.amp.volume = 66
+        self.amp.volume_writes.clear()
+
+        status = await self.backend.get_state(5)
+        self.assertTrue(status.powered)
+        self.assertEqual(status.volume, 66)
+
+        # An MA volume-up from there asks for more; it must not get quieter.
+        status = await self.backend.set_volume(68, 20)
+        self.assertEqual(status.volume, 66)
+        self.assertEqual(self.amp.volume_writes, [])
+
     async def test_volume_down_works_above_the_ceiling(self) -> None:
         await self.backend.prepare(90)
         self.amp.volume = 80
