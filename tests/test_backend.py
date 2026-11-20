@@ -183,6 +183,17 @@ class SerialBackendTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(unmuted.muted)
         self.assertEqual(unmuted.volume, 40)
 
+    async def test_unmute_restores_a_level_never_set_through_the_backend(self) -> None:
+        # Bench 2026-11-20: after a restart the amplifier was at its safe start
+        # level and the first mute/unmute pair failed the unmute.
+        await self.backend.prepare(90)
+
+        await self.backend.set_muted(True, 20)
+        unmuted = await self.backend.set_muted(False, 20)
+
+        self.assertFalse(unmuted.muted)
+        self.assertEqual(unmuted.volume, 25)
+
     async def test_playback_stopped_leads_to_standby_after_the_idle_window(self) -> None:
         await self.backend.prepare(90)
         await self.backend.playback_stopped(20)

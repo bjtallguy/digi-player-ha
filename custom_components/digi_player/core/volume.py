@@ -214,6 +214,13 @@ class VolumeRampEngine:
                     if state.volume is None:
                         self._finish_all(OperationOutcome.UNSAFE_FAILURE)
                         return
+                    if target == 0 and state.volume > 0 and self._last_nonzero_target is None:
+                        # Nothing has been set through the engine yet (e.g.
+                        # just after a restart), so remember the verified level
+                        # this fade starts from, or a later unmute has nothing
+                        # to restore and must fail.  (plan_ramp refuses a start
+                        # above the ceiling, so this is always within it.)
+                        self._last_nonzero_target = state.volume
                     plan = plan_ramp(
                         state.volume,
                         target,
