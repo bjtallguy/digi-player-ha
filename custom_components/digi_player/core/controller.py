@@ -290,6 +290,15 @@ class PreparationController:
             if self._idle_task is None or self._idle_task.done():
                 self._arm_idle_timer(self._policy.idle_standby_seconds)
 
+    async def playback_started(self) -> None:
+        """Playback resumed: cancel any pending idle standby. Sends nothing.
+
+        For a host that watches the player rather than calling ``prepare``
+        before every play. Readiness is unchanged: only ``prepare`` grants it.
+        """
+        async with self._lock:
+            self._cancel_idle_timer(clear_persisted=True)
+
     async def standby_now(self) -> None:
         """Put the amplifier into standby now, by the validated idle-standby path.
 
