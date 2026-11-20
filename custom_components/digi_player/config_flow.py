@@ -9,20 +9,47 @@ from __future__ import annotations
 from typing import Any
 
 import voluptuous as vol
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import (
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlow,
+)
 from homeassistant.const import CONF_DEVICE, CONF_HOST, CONF_NAME, CONF_PORT, CONF_TOKEN
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
-from homeassistant.helpers.selector import SerialPortSelector
+from homeassistant.core import callback
+from homeassistant.helpers.selector import (
+    EntitySelector,
+    EntitySelectorConfig,
+    SerialPortSelector,
+)
 
 from .api import DigiPlayerAuthError, DigiPlayerClient, DigiPlayerError
 from .backend import SerialBackend, load_sr250_profile
-from .const import COMMAND_TIMEOUT_SECONDS, DEFAULT_NAME, DEFAULT_PORT, DOMAIN
+from .const import (
+    COMMAND_TIMEOUT_SECONDS,
+    CONF_WATCHED_PLAYER,
+    DEFAULT_NAME,
+    DEFAULT_PORT,
+    DOMAIN,
+)
 
 
 class DigiPlayerConfigFlow(ConfigFlow, domain=DOMAIN):
     """Add one digi-player appliance."""
 
     VERSION = 1
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
+        return DigiPlayerOptionsFlow()
+
+    @classmethod
+    @callback
+    def async_supports_options(cls, config_entry: ConfigEntry) -> bool:
+        # Only a serial entry runs the idle timer in-process.
+        return CONF_DEVICE in config_entry.data
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
@@ -110,4 +137,28 @@ class DigiPlayerConfigFlow(ConfigFlow, domain=DOMAIN):
         )
         return self.async_show_form(
             step_id="daemon", data_schema=schema, errors=errors
+        )
+
+
+class DigiPlayerOptionsFlow(OptionsFlow):
+    """Choose the player whose playback drives the idle timer."""
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        if user_input is not None:
+            return self.async_create_entry(data=user_input)
+
+        schema = vol.Schema(
+            {
+                vol.Optional(CONF_WATCHED_PLAYER): EntitySelector(
+                    EntitySelectorConfig(domain="media_player")
+                ),
+            }
+        )
+        return self.async_show_form(
+            step_id="init",
+            data_schema=self.add_suggested_values_to_schema(
+                schema, self.config_entry.options
+            ),
         )

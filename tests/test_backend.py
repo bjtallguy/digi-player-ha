@@ -212,6 +212,22 @@ class SerialBackendTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(status.powered)
         self.assertFalse(status.idle_standby_pending)
 
+    async def test_playback_started_cancels_the_idle_timer_without_commands(self) -> None:
+        await self.backend.prepare(90)
+        await self.backend.playback_stopped(20)
+        await self.clock.wait_until_held()
+        writes, powers = list(self.amp.volume_writes), list(self.amp.power_commands)
+
+        await self.backend.playback_started(20)
+        self.clock.release_held()
+        for _ in range(100):
+            await asyncio.sleep(0)
+
+        self.assertTrue(self.amp.power)
+        self.assertEqual(self.amp.volume_writes, writes)
+        self.assertEqual(self.amp.power_commands, powers)
+        self.assertFalse((await self.backend.get_state(5)).idle_standby_pending)
+
     async def test_failures_surface_as_digi_player_errors(self) -> None:
         self.amp.query_error = OSError("serial link down")
         with self.assertRaises(api.DigiPlayerError):

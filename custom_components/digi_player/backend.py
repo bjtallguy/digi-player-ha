@@ -127,6 +127,10 @@ class SerialBackend:
     async def playback_stopped(self, timeout: float) -> None:
         await self._run(self._controller.playback_stopped(), timeout)
 
+    async def playback_started(self, timeout: float) -> None:
+        """Cancel a pending idle standby. Sends nothing to the amplifier."""
+        await self._run(self._controller.playback_started(), timeout)
+
     async def power_off(self, timeout: float) -> None:
         """Safe standby now: fade to zero, discrete standby, verification."""
         await self._run(self._controller.standby_now(), timeout)

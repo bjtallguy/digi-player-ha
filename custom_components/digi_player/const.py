@@ -9,6 +9,8 @@ DOMAIN = "digi_player"
 CONF_TOKEN_KEY = "token"
 DEFAULT_PORT = 9760
 DEFAULT_NAME = "SR250"
+# Entry option: the player whose playback starts and cancels the idle timer.
+CONF_WATCHED_PLAYER = "watched_player"
 
 # MA-7: current enough to feel live, never faster than the serial transport
 # sustains. Every poll costs a real RS-232 state query on the daemon's shared

@@ -85,6 +85,13 @@ typo is rejected at this step rather than becoming a broken entity.
   away, by the same safe path the idle timer uses: fade to zero, standby,
   verify. With `digi-playerd`, whose API has no standby operation, it starts
   the daemon's idle policy instead.
+- **Standby after inactivity** (serial entries): under **Configure**, choose
+  the player that feeds the amplifier, such as the AUX-2's Sendspin player.
+  When it stops playing, the amplifier goes to standby after 15 minutes, by the
+  same safe path as turning it off; playing again cancels the timer. Stopping
+  also withdraws "ready", so the next play prepares the amplifier again. Bind
+  Music Assistant's power control to this entity so that happens
+  automatically.
 - `physical_power`, `source` and `idle_standby_pending` are exposed as
   diagnostic attributes.
 

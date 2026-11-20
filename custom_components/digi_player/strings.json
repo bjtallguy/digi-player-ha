@@ -36,5 +36,16 @@
     "abort": {
       "already_configured": "This amplifier is already configured."
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Standby after inactivity",
+        "description": "Choose the player that feeds this amplifier, for example the Home Assistant Connect AUX-2's Sendspin player. When it stops playing, the amplifier goes to standby after 15 minutes; playing again cancels that. Leave empty to turn standby after inactivity off.",
+        "data": {
+          "watched_player": "Player to watch"
+        }
+      }
+    }
   }
 }
