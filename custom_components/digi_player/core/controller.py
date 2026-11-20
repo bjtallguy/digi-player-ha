@@ -290,6 +290,21 @@ class PreparationController:
             if self._idle_task is None or self._idle_task.done():
                 self._arm_idle_timer(self._policy.idle_standby_seconds)
 
+    async def standby_now(self) -> None:
+        """Put the amplifier into standby now, by the validated idle-standby path.
+
+        This is an explicit "off" from a user. It runs exactly what idle expiry
+        runs -- a verified fade to zero, the discrete standby command, then
+        verification -- without the wait. A pending idle standby is cancelled
+        first and readiness is withdrawn, so playback must be prepared again.
+        """
+        if self._on_idle_expired is None:
+            raise ControlError("no validated standby action is configured")
+        async with self._lock:
+            self._powered = False
+            self._cancel_idle_timer(clear_persisted=True)
+            await self._on_idle_expired()
+
     async def restore_idle_deadline(self) -> bool:
         """Resume only a valid deadline recorded during this same system boot.
 
