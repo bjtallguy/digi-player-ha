@@ -33,7 +33,12 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .api import DigiPlayerError
-from .const import COMMAND_TIMEOUT_SECONDS, DOMAIN, PREPARE_TIMEOUT_SECONDS
+from .const import (
+    COMMAND_TIMEOUT_SECONDS,
+    DOMAIN,
+    PREPARE_TIMEOUT_SECONDS,
+    STANDBY_TIMEOUT_SECONDS,
+)
 from .coordinator import DigiPlayerCoordinator
 
 
@@ -123,14 +128,15 @@ class DigiPlayerMediaPlayer(CoordinatorEntity[DigiPlayerCoordinator], MediaPlaye
         )
 
     async def async_turn_off(self) -> None:
-        """Start the daemon's existing idle policy; never an instant standby.
+        """Turn the amplifier off.
 
-        V2-5: this reuses the already-validated idle path rather than adding a
-        new safety-relevant code path for switch-like UX. The amplifier goes
-        to standby when the daemon's grace period expires, not immediately.
+        For a serial entry this is the core's validated safe standby, run now:
+        fade to zero, discrete standby, verification (V2-5 as amended
+        2026-11-20). digi-playerd's API has no standby operation, so a daemon
+        entry still starts the daemon's idle policy instead.
         """
         await self._command(
-            self.coordinator.client.playback_stopped(COMMAND_TIMEOUT_SECONDS),
+            self.coordinator.client.power_off(STANDBY_TIMEOUT_SECONDS),
             "turn off",
         )
 

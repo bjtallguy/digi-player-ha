@@ -197,6 +197,21 @@ class SerialBackendTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.amp.power)
         self.assertEqual(self.amp.volume, 0)
 
+    async def test_power_off_fades_to_zero_then_standby_now(self) -> None:
+        await self.backend.prepare(90)
+        await self.backend.set_volume(40, 20)
+        self.amp.volume_writes.clear()
+
+        await self.backend.power_off(60)
+
+        self.assertFalse(self.amp.power)
+        self.assertEqual(self.amp.volume_writes[-1], 0)
+        steps = [40, *self.amp.volume_writes]
+        self.assertLessEqual(max(a - b for a, b in zip(steps, steps[1:])), 2)
+        status = await self.backend.get_state(5)
+        self.assertFalse(status.powered)
+        self.assertFalse(status.idle_standby_pending)
+
     async def test_failures_surface_as_digi_player_errors(self) -> None:
         self.amp.query_error = OSError("serial link down")
         with self.assertRaises(api.DigiPlayerError):

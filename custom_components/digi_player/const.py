@@ -28,3 +28,6 @@ SCAN_INTERVAL = timedelta(seconds=5)
 PREPARE_TIMEOUT_SECONDS = 90
 # Everything else is a single command plus its verification round trip.
 COMMAND_TIMEOUT_SECONDS = 20
+# Standby fades to zero, sends the discrete standby command, then waits out the
+# transition interlock before verifying: comfortably under a minute.
+STANDBY_TIMEOUT_SECONDS = 60

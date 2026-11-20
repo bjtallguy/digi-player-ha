@@ -81,8 +81,10 @@ typo is rejected at this step rather than becoming a broken entity.
   play.
 - **An unreachable daemon makes the entity `unavailable`**, which Music
   Assistant treats as off. A daemon that cannot be reached never looks ready.
-- **Turning it off follows the daemon's idle policy** rather than issuing an
-  instant standby.
+- **Turning it off** puts a serial-connected amplifier into standby straight
+  away, by the same safe path the idle timer uses: fade to zero, standby,
+  verify. With `digi-playerd`, whose API has no standby operation, it starts
+  the daemon's idle policy instead.
 - `physical_power`, `source` and `idle_standby_pending` are exposed as
   diagnostic attributes.
 
