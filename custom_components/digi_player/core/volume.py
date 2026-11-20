@@ -195,6 +195,9 @@ class VolumeRampEngine:
                         # is already represented by `generation`; only a later
                         # request should interrupt its inter-step wait.
                         self._target_changed.clear()
+                        # Targets older than the one taken up here will never
+                        # run: answer them now, or their callers wait forever.
+                        self._finish_older_than(generation, OperationOutcome.SUPERSEDED)
                     assert target is not None
                     state = next_state or await self._read()
                     next_state = None
@@ -300,6 +303,11 @@ class VolumeRampEngine:
     def _finish(self, generation: int, outcome: OperationOutcome) -> None:
         future = self._waiters.pop(generation, None)
         if future is not None and not future.done(): future.set_result(outcome)
+
+    def _finish_older_than(self, generation: int, outcome: OperationOutcome) -> None:
+        for older in tuple(self._waiters):
+            if older < generation:
+                self._finish(older, outcome)
 
     def _finish_all(self, outcome: OperationOutcome) -> None:
         for generation in tuple(self._waiters): self._finish(generation, outcome)
