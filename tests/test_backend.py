@@ -160,6 +160,38 @@ class SerialBackendTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.amp.power_commands, [True])
         self.assertEqual(status.volume, 25)
 
+    async def test_prepare_above_the_ceiling_fades_down_and_says_so(self) -> None:
+        # Bench 2026-11-20: knob turned to 77 with the amplifier on.
+        self.amp.power = True
+        self.amp.volume = 77
+
+        status = await self.backend.prepare(90)
+
+        self.assertTrue(status.powered)
+        self.assertEqual(status.volume, 65)
+        self.assertEqual(status.volume_reduced_from, 77)
+        self.assertEqual(self.amp.volume_writes, sorted(self.amp.volume_writes, reverse=True))
+        self.assertLess(max(self.amp.volume_writes), 77)
+        self.assertEqual(self.amp.power_commands, [])
+
+    async def test_prepare_within_the_ceiling_reports_no_reduction(self) -> None:
+        self.amp.power = True
+        self.amp.volume = 40
+
+        status = await self.backend.prepare(90)
+
+        self.assertIsNone(status.volume_reduced_from)
+        # A later status read never repeats an old reduction.
+        self.assertIsNone((await self.backend.get_state(5)).volume_reduced_from)
+
+    async def test_volume_down_works_above_the_ceiling(self) -> None:
+        await self.backend.prepare(90)
+        self.amp.volume = 80
+
+        status = await self.backend.set_volume(50, 20)
+
+        self.assertEqual(status.volume, 50)
+
     async def test_volume_is_capped_and_ramped(self) -> None:
         await self.backend.prepare(90)
         self.amp.volume_writes.clear()

@@ -39,6 +39,10 @@ class AmplifierStatus:
     volume: int | None
     muted: bool
     idle_standby_pending: bool
+    #: Set only on a prepare result: the volume the amplifier was faded down
+    #: from because it was above the ceiling. digi-playerd's API does not
+    #: report this, so it stays None for daemon entries.
+    volume_reduced_from: int | None = None
 
     @classmethod
     def from_payload(cls, payload: dict) -> AmplifierStatus:

@@ -35,8 +35,13 @@ def plan_ramp(
     maximum_downward_step_delta: int | None = None,
     minimum_interval_seconds: float,
 ) -> RampPlan:
-    """Return monotonic integer steps, clamped before scheduling any work."""
-    if not 0 <= start <= maximum or maximum < 1:
+    """Return monotonic integer steps, clamped before scheduling any work.
+
+    ``start`` may be above ``maximum``: the front-panel knob can leave the
+    amplifier there.  The target is always clamped to ``maximum``, so from
+    above the ceiling a plan can only ever be a decrease.
+    """
+    if start < 0 or maximum < 1:
         raise ValueError("start and maximum must define a safe volume range")
     if (
         upward_seconds <= 0
@@ -217,10 +222,10 @@ class VolumeRampEngine:
                     if target == 0 and state.volume > 0 and self._last_nonzero_target is None:
                         # Nothing has been set through the engine yet (e.g.
                         # just after a restart), so remember the verified level
-                        # this fade starts from, or a later unmute has nothing
-                        # to restore and must fail.  (plan_ramp refuses a start
-                        # above the ceiling, so this is always within it.)
-                        self._last_nonzero_target = state.volume
+                        # this fade starts from -- capped at the ceiling, as the
+                        # knob may have left it above -- or a later unmute has
+                        # nothing to restore and must fail.
+                        self._last_nonzero_target = min(state.volume, self._maximum)
                     plan = plan_ramp(
                         state.volume,
                         target,

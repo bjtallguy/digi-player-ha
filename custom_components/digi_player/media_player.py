@@ -19,6 +19,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from homeassistant.components import persistent_notification
 from homeassistant.components.media_player import (
     MediaPlayerDeviceClass,
     MediaPlayerEntity,
@@ -38,6 +39,7 @@ from .const import (
     DOMAIN,
     PREPARE_TIMEOUT_SECONDS,
     STANDBY_TIMEOUT_SECONDS,
+    VOLUME_REDUCED_TITLE,
 )
 from .coordinator import DigiPlayerCoordinator
 
@@ -71,6 +73,7 @@ class DigiPlayerMediaPlayer(CoordinatorEntity[DigiPlayerCoordinator], MediaPlaye
 
     def __init__(self, coordinator: DigiPlayerCoordinator, entry: ConfigEntry) -> None:
         super().__init__(coordinator)
+        self._entry = entry
         self._attr_unique_id = entry.entry_id
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry.entry_id)},
@@ -122,10 +125,23 @@ class DigiPlayerMediaPlayer(CoordinatorEntity[DigiPlayerCoordinator], MediaPlaye
 
         Music Assistant awaits this before `play_media`, so returning early
         would defeat the ordering that makes the first seconds audible.
+
+        If the amplifier was above the volume ceiling, preparation faded it
+        down to the ceiling first; say so, or the quieter start is a mystery.
         """
-        await self._command(
+        status = await self._command(
             self.coordinator.client.prepare(PREPARE_TIMEOUT_SECONDS), "turn on"
         )
+        if status is not None and status.volume_reduced_from is not None:
+            persistent_notification.async_create(
+                self.hass,
+                f"{self._entry.title} was at volume "
+                f"{status.volume_reduced_from}, above its safe limit of "
+                f"{status.volume}. It was faded down to {status.volume} "
+                "before playing.",
+                title=VOLUME_REDUCED_TITLE,
+                notification_id=f"{DOMAIN}_{self._entry.entry_id}_volume_reduced",
+            )
 
     async def async_turn_off(self) -> None:
         """Turn the amplifier off.
@@ -155,7 +171,7 @@ class DigiPlayerMediaPlayer(CoordinatorEntity[DigiPlayerCoordinator], MediaPlaye
             "mute" if mute else "unmute",
         )
 
-    async def _command(self, awaitable, description: str) -> None:
+    async def _command(self, awaitable, description: str) -> Any:
         """Run one control call, then refresh from the daemon.
 
         The daemon is authoritative, so the entity never assumes a command
@@ -164,7 +180,7 @@ class DigiPlayerMediaPlayer(CoordinatorEntity[DigiPlayerCoordinator], MediaPlaye
         Assistant UI both see that the amplifier did not do what was asked.
         """
         try:
-            await awaitable
+            return await awaitable
         except DigiPlayerError as error:
             raise HomeAssistantError(
                 f"digi-player could not {description}: {error}"

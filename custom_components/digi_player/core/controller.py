@@ -70,6 +70,9 @@ class PreparationController:
         # result for an amplifier that was already warm.
         self._cold_start_in_progress = False
         self.last_prepare_attempts = 0
+        #: The volume the last prepare faded down from because it was above the
+        #: ceiling, or None when no reduction was needed.
+        self.last_prepare_reduced_from: int | None = None
 
     async def set_volume(self, volume: int) -> OperationOutcome:
         """Apply a requested volume.  Always.
@@ -163,6 +166,7 @@ class PreparationController:
         """
         async with self._lock:
             self._cancel_idle_timer(clear_persisted=True)
+            self.last_prepare_reduced_from = None
             if self._powered:
                 try:
                     ready = await self._require_known_power()
@@ -209,6 +213,8 @@ class PreparationController:
             and initial.source == self._policy.source
             and not self._cold_start_in_progress
         ):
+            if initial.volume is not None and initial.volume > self._policy.maximum_volume:
+                return await self._reduce_to_ceiling(initial)
             self._validate_capped_volume(initial)
             return initial
 
@@ -385,6 +391,29 @@ class PreparationController:
         if state.power is None:
             raise UnsafeControlError("amplifier power state is unknown")
         return state
+
+    async def _reduce_to_ceiling(self, initial: AmplifierState) -> AmplifierState:
+        """Fade a warm amplifier left above the ceiling down to it.
+
+        The front-panel knob can put the amplifier above the profile ceiling.
+        Playing then fades it down to the ceiling and plays (BJ, 2026-11-20),
+        rather than refusing: a verified decrease is always safe.  The level it
+        came from is kept in ``last_prepare_reduced_from`` so a front end can
+        say what happened.
+        """
+        assert initial.volume is not None
+        if self._set_preparation_volume is None:
+            await self._transport.set_volume(self._policy.maximum_volume)
+        else:
+            outcome = await self._set_preparation_volume(self._policy.maximum_volume)
+            if outcome is not OperationOutcome.COMPLETED:
+                raise RetryableControlError("reduction to the volume ceiling did not complete")
+        reduced = await self._require_known_power()
+        self._validate_ready(reduced)
+        if self.last_prepare_reduced_from is None:
+            # A retried attempt starts part-way down; report the original level.
+            self.last_prepare_reduced_from = initial.volume
+        return reduced
 
     def _validate_ready(self, state: AmplifierState) -> None:
         if state.power is not True:

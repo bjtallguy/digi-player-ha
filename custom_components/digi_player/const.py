@@ -31,3 +31,6 @@ COMMAND_TIMEOUT_SECONDS = 20
 # Standby fades to zero, sends the discrete standby command, then waits out the
 # transition interlock before verifying: comfortably under a minute.
 STANDBY_TIMEOUT_SECONDS = 60
+# Shown when playback started with the amplifier above its volume ceiling and
+# preparation faded it down first (BJ's wording, 2026-11-20).
+VOLUME_REDUCED_TITLE = "Volume automatically reduced to safe limit"

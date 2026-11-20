@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import time
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from typing import TypeVar
 
 from .api import AmplifierStatus, DigiPlayerError
@@ -123,7 +124,13 @@ class SerialBackend:
             await self._controller.prepare()
             return await self._controller.playback_readiness()
 
-        return await self._run(operation(), timeout)
+        status = await self._run(operation(), timeout)
+        assert status is not None
+        # Above the ceiling, prepare fades down to it rather than refusing; the
+        # entity tells the listener so the quieter start is not a mystery.
+        return replace(
+            status, volume_reduced_from=self._controller.last_prepare_reduced_from
+        )
 
     async def playback_stopped(self, timeout: float) -> None:
         await self._run(self._controller.playback_stopped(), timeout)
