@@ -112,15 +112,19 @@ class SerialBackend:
             raise DigiPlayerError(f"could not open the amplifier's serial port: {error}") from error
 
     def add_state_listener(
-        self, listener: Callable[[AmplifierState], None]
+        self, listener: Callable[[AmplifierState, bool], None]
     ) -> Callable[[], None]:
         """Hear the amplifier's own status reports as they arrive.
 
         Every knob turn and every step of a ramp, without waiting for a poll
-        or for the serial lock a running ramp holds. Physical state only:
-        readiness is still decided by the controller. Returns a remover.
+        or for the serial lock a running ramp holds. Each report comes with
+        the logical mute, which the controller sets as a mute or unmute fade
+        starts, so the fade and its flag are shown together. Readiness is
+        still decided only by the controller. Returns a remover.
         """
-        return self._transport.add_state_listener(listener)
+        return self._transport.add_state_listener(
+            lambda report: listener(report, self._controller.muted)
+        )
 
     async def close(self) -> None:
         """Let go of the amplifier for good, leaving its state untouched.

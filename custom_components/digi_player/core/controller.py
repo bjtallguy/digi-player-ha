@@ -110,20 +110,29 @@ class PreparationController:
         The SR250 profile declares ``mute: functional_volume_zero`` and the
         ``arcam_fmj`` driver supports no other mute capability, so mute is a
         ramp to zero and unmute is a restore of the last non-zero target.
+
+        The flag changes when the fade starts, not when it ends (bench
+        2026-11-21). Every step of a fade is reported live, so a flag that
+        waited showed "muted" through a whole unmute, and a mute pressed
+        during that fade was taken as already done. A fade that fails puts
+        the flag back, so trying again tries the fade again. A superseded
+        fade leaves it: whatever overtook it sets its own.
         """
         if muted == self._muted:
             return OperationOutcome.COMPLETED
-        if muted:
-            if self._set_volume is None:
-                return OperationOutcome.UNAVAILABLE
-            outcome = await self._set_volume(0)
-        else:
-            if self._restore_volume is None:
-                return OperationOutcome.UNAVAILABLE
-            outcome = await self._restore_volume()
-        if outcome is OperationOutcome.COMPLETED:
-            self._muted = muted
+        fade = self._set_volume if muted else self._restore_volume
+        if fade is None:
+            return OperationOutcome.UNAVAILABLE
+        self._muted = muted
+        outcome = await (fade(0) if muted else fade())
+        if outcome not in (OperationOutcome.COMPLETED, OperationOutcome.SUPERSEDED):
+            self._muted = not muted
         return outcome
+
+    @property
+    def muted(self) -> bool:
+        """The logical mute: where the latest mute or unmute is heading."""
+        return self._muted
 
     async def state(self) -> AmplifierState:
         """Return a fresh physical state observation; never infer missing fields."""

@@ -82,6 +82,7 @@ class FakeSerialTransport:
         self.shut_down = False
         self.query_error: Exception | None = None
         self.state_listeners: list = []
+        self.report_writes = False
 
     def add_state_listener(self, listener):
         self.state_listeners.append(listener)
@@ -121,6 +122,8 @@ class FakeSerialTransport:
     async def set_volume(self, volume: int) -> None:
         self.volume_writes.append(volume)
         self.volume = volume
+        if self.report_writes:
+            self.report()
 
     async def select_source(self, source: str) -> None:
         self.source = source
@@ -156,7 +159,7 @@ class SerialBackendTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_amplifier_reports_reach_backend_listeners(self) -> None:
         heard: list = []
-        remove = self.backend.add_state_listener(heard.append)
+        remove = self.backend.add_state_listener(lambda *report: heard.append(report))
 
         self.amp.volume = 66
         self.amp.report()
@@ -164,7 +167,22 @@ class SerialBackendTests(unittest.IsolatedAsyncioTestCase):
         self.amp.report()
 
         self.assertEqual(len(heard), 1)
-        self.assertEqual(heard[0].volume, 66)
+        self.assertEqual(heard[0][0].volume, 66)
+        self.assertFalse(heard[0][1])
+
+    async def test_reports_during_a_fade_carry_where_mute_is_heading(self) -> None:
+        # Bench 2026-11-21: the card said muted through a whole unmute fade.
+        await self.backend.prepare(90)
+        await self.backend.set_volume(40, 20)
+        heard: list = []
+        self.backend.add_state_listener(lambda _report, muted: heard.append(muted))
+
+        self.amp.report_writes = True
+        await self.backend.set_muted(True, 20)
+        self.assertEqual(set(heard), {True})
+        heard.clear()
+        await self.backend.set_muted(False, 20)
+        self.assertEqual(set(heard), {False})
 
     async def test_state_in_standby_is_not_ready(self) -> None:
         status = await self.backend.get_state(5)

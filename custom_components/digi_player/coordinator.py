@@ -50,7 +50,7 @@ class DigiPlayerCoordinator(DataUpdateCoordinator[AmplifierStatus]):
             raise UpdateFailed(str(error)) from error
 
     @callback
-    def async_handle_amplifier_report(self, report: AmplifierState) -> None:
+    def async_handle_amplifier_report(self, report: AmplifierState, muted: bool) -> None:
         """Apply an unsolicited amplifier report without a serial round trip.
 
         Serial entries only. A volume change -- the knob, or a step of one of
@@ -58,7 +58,8 @@ class DigiPlayerCoordinator(DataUpdateCoordinator[AmplifierStatus]):
         the amplifier instead of trailing it by a poll or a whole ramp
         (bench, 2026-11-20). A power or source change can end the prepared
         session, which only the controller decides, so it asks for a full
-        (debounced) refresh instead.
+        (debounced) refresh instead. `muted` is the controller's logical
+        mute, which changes as a fade starts (bench, 2026-11-21).
         """
         status = self.data
         if status is None:
@@ -66,5 +67,6 @@ class DigiPlayerCoordinator(DataUpdateCoordinator[AmplifierStatus]):
         if report.power != status.physical_power or report.source != status.source:
             self.hass.async_create_task(self.async_request_refresh())
             return
-        if report.volume is not None and report.volume != status.volume:
-            self.async_set_updated_data(replace(status, volume=report.volume))
+        volume = status.volume if report.volume is None else report.volume
+        if volume != status.volume or muted != status.muted:
+            self.async_set_updated_data(replace(status, volume=volume, muted=muted))
