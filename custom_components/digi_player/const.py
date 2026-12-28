@@ -8,6 +8,7 @@ DOMAIN = "digi_player"
 
 CONF_TOKEN_KEY = "token"
 DEFAULT_PORT = 9760
+DEFAULT_NAME = "SR250"
 
 # MA-7: current enough to feel live, never faster than the serial transport
 # sustains. Every poll costs a real RS-232 state query on the daemon's shared
@@ -27,3 +28,9 @@ SCAN_INTERVAL = timedelta(seconds=5)
 PREPARE_TIMEOUT_SECONDS = 90
 # Everything else is a single command plus its verification round trip.
 COMMAND_TIMEOUT_SECONDS = 20
+# Standby fades to zero, sends the discrete standby command, then waits out the
+# transition interlock before verifying: comfortably under a minute.
+STANDBY_TIMEOUT_SECONDS = 60
+# Shown when playback started with the amplifier above its volume ceiling and
+# preparation faded it down first (BJ's wording, 2026-11-20).
+VOLUME_REDUCED_TITLE = "Volume automatically reduced to safe limit"

@@ -1,4 +1,8 @@
-"""Config flow: host, port and token, validated against the live daemon."""
+"""Config flow: a digi-playerd daemon, or a serial port this integration owns.
+
+Either way the connection is proven before anything is stored, so a mistake is
+rejected here rather than becoming a permanently broken entity.
+"""
 
 from __future__ import annotations
 
@@ -6,11 +10,13 @@ from typing import Any
 
 import voluptuous as vol
 from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
-from homeassistant.const import CONF_HOST, CONF_NAME, CONF_PORT, CONF_TOKEN
+from homeassistant.const import CONF_DEVICE, CONF_HOST, CONF_NAME, CONF_PORT, CONF_TOKEN
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.selector import SerialPortSelector
 
 from .api import DigiPlayerAuthError, DigiPlayerClient, DigiPlayerError
-from .const import COMMAND_TIMEOUT_SECONDS, DEFAULT_PORT, DOMAIN
+from .backend import SerialBackend, load_sr250_profile
+from .const import COMMAND_TIMEOUT_SECONDS, DEFAULT_NAME, DEFAULT_PORT, DOMAIN
 
 
 class DigiPlayerConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -21,6 +27,50 @@ class DigiPlayerConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
+        """Ask how the amplifier is reached."""
+        return self.async_show_menu(step_id="user", menu_options=["serial", "daemon"])
+
+    async def async_step_serial(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Own a serial port, such as a Home Assistant Connect AUX-2's RS-232 port."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            port = user_input[CONF_DEVICE]
+            # One owner per serial line.
+            self._async_abort_entries_match({CONF_DEVICE: port})
+            # Prove the amplifier answers on this port, through the same code
+            # path the integration will run, then let go of the port again.
+            profile = await self.hass.async_add_executor_job(load_sr250_profile)
+            backend = SerialBackend(port, profile)
+            try:
+                await backend.start()
+                await backend.get_state(COMMAND_TIMEOUT_SECONDS)
+            except DigiPlayerError:
+                errors["base"] = "no_response"
+            else:
+                return self.async_create_entry(
+                    title=user_input[CONF_NAME], data={CONF_DEVICE: port}
+                )
+            finally:
+                await backend.close()
+
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_DEVICE): SerialPortSelector(),
+                vol.Optional(CONF_NAME, default=DEFAULT_NAME): str,
+            }
+        )
+        return self.async_show_form(
+            step_id="serial",
+            data_schema=self.add_suggested_values_to_schema(schema, user_input or {}),
+            errors=errors,
+        )
+
+    async def async_step_daemon(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Connect to digi-playerd on a Pi over its HTTP API."""
         errors: dict[str, str] = {}
         if user_input is not None:
             # Prove the daemon answers with this token before storing it, so a
@@ -55,9 +105,9 @@ class DigiPlayerConfigFlow(ConfigFlow, domain=DOMAIN):
                 vol.Required(CONF_HOST): str,
                 vol.Required(CONF_PORT, default=DEFAULT_PORT): int,
                 vol.Required(CONF_TOKEN): str,
-                vol.Optional(CONF_NAME, default="SR250"): str,
+                vol.Optional(CONF_NAME, default=DEFAULT_NAME): str,
             }
         )
         return self.async_show_form(
-            step_id="user", data_schema=schema, errors=errors
+            step_id="daemon", data_schema=schema, errors=errors
         )

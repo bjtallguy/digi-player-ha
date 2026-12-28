@@ -19,6 +19,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from homeassistant.components import persistent_notification
 from homeassistant.components.media_player import (
     MediaPlayerDeviceClass,
     MediaPlayerEntity,
@@ -33,7 +34,13 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .api import DigiPlayerError
-from .const import COMMAND_TIMEOUT_SECONDS, DOMAIN, PREPARE_TIMEOUT_SECONDS
+from .const import (
+    COMMAND_TIMEOUT_SECONDS,
+    DOMAIN,
+    PREPARE_TIMEOUT_SECONDS,
+    STANDBY_TIMEOUT_SECONDS,
+    VOLUME_REDUCED_TITLE,
+)
 from .coordinator import DigiPlayerCoordinator
 
 
@@ -66,6 +73,7 @@ class DigiPlayerMediaPlayer(CoordinatorEntity[DigiPlayerCoordinator], MediaPlaye
 
     def __init__(self, coordinator: DigiPlayerCoordinator, entry: ConfigEntry) -> None:
         super().__init__(coordinator)
+        self._entry = entry
         self._attr_unique_id = entry.entry_id
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry.entry_id)},
@@ -117,20 +125,34 @@ class DigiPlayerMediaPlayer(CoordinatorEntity[DigiPlayerCoordinator], MediaPlaye
 
         Music Assistant awaits this before `play_media`, so returning early
         would defeat the ordering that makes the first seconds audible.
+
+        If the amplifier was above the volume ceiling, preparation faded it
+        down to the ceiling first; say so, or the quieter start is a mystery.
         """
-        await self._command(
+        status = await self._command(
             self.coordinator.client.prepare(PREPARE_TIMEOUT_SECONDS), "turn on"
         )
+        if status is not None and status.volume_reduced_from is not None:
+            persistent_notification.async_create(
+                self.hass,
+                f"{self._entry.title} was at volume "
+                f"{status.volume_reduced_from}, above its safe limit of "
+                f"{status.volume}. It was faded down to {status.volume} "
+                "before playing.",
+                title=VOLUME_REDUCED_TITLE,
+                notification_id=f"{DOMAIN}_{self._entry.entry_id}_volume_reduced",
+            )
 
     async def async_turn_off(self) -> None:
-        """Start the daemon's existing idle policy; never an instant standby.
+        """Turn the amplifier off.
 
-        V2-5: this reuses the already-validated idle path rather than adding a
-        new safety-relevant code path for switch-like UX. The amplifier goes
-        to standby when the daemon's grace period expires, not immediately.
+        For a serial entry this is the core's validated safe standby, run now:
+        fade to zero, discrete standby, verification (V2-5 as amended
+        2026-11-20). digi-playerd's API has no standby operation, so a daemon
+        entry still starts the daemon's idle policy instead.
         """
         await self._command(
-            self.coordinator.client.playback_stopped(COMMAND_TIMEOUT_SECONDS),
+            self.coordinator.client.power_off(STANDBY_TIMEOUT_SECONDS),
             "turn off",
         )
 
@@ -149,7 +171,7 @@ class DigiPlayerMediaPlayer(CoordinatorEntity[DigiPlayerCoordinator], MediaPlaye
             "mute" if mute else "unmute",
         )
 
-    async def _command(self, awaitable, description: str) -> None:
+    async def _command(self, awaitable, description: str) -> Any:
         """Run one control call, then refresh from the daemon.
 
         The daemon is authoritative, so the entity never assumes a command
@@ -158,7 +180,7 @@ class DigiPlayerMediaPlayer(CoordinatorEntity[DigiPlayerCoordinator], MediaPlaye
         Assistant UI both see that the amplifier did not do what was asked.
         """
         try:
-            await awaitable
+            return await awaitable
         except DigiPlayerError as error:
             raise HomeAssistantError(
                 f"digi-player could not {description}: {error}"

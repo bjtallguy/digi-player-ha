@@ -1,9 +1,10 @@
 """Thin async client for `digi-playerd`'s control API.
 
-This integration is a *control surface*: it never opens the serial port and
-never imports `arcam.fmj`. Exactly one process owns the SR250's RS-232
-connection, and that process is `digi-playerd` (requirements V2-3, V2-4).
-Every amplifier fact here comes from the daemon over HTTP.
+For a daemon entry the integration is a *control surface*: this client never
+opens the serial port and never imports `arcam.fmj`. Exactly one process owns
+the SR250's RS-232 connection, and for these entries that process is
+`digi-playerd` (requirements V2-3, V2-4). Every amplifier fact comes from the
+daemon over HTTP. Serial entries use `backend.py` instead.
 """
 
 from __future__ import annotations
@@ -38,6 +39,10 @@ class AmplifierStatus:
     volume: int | None
     muted: bool
     idle_standby_pending: bool
+    #: Set only on a prepare result: the volume the amplifier was faded down
+    #: from because it was above the ceiling. digi-playerd's API does not
+    #: report this, so it stays None for daemon entries.
+    volume_reduced_from: int | None = None
 
     @classmethod
     def from_payload(cls, payload: dict) -> AmplifierStatus:
@@ -77,6 +82,11 @@ class DigiPlayerClient:
         # Returns {"ok": true} rather than a state body; the coordinator's
         # next refresh picks up the resulting state.
         await self._request("POST", "/v1/playback-stopped", timeout, expect_state=False)
+
+    async def power_off(self, timeout: float) -> None:
+        # The daemon's API has no standby operation; "off" starts its idle
+        # policy (V2-5). Serial entries put the amplifier into standby at once.
+        await self.playback_stopped(timeout)
 
     async def set_volume(self, volume: int, timeout: float) -> AmplifierStatus:
         return await self._request("POST", f"/v1/set-volume?volume={volume}", timeout)
